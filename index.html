@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自用買屋評估＋多物件比較系統</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Vue 3 (Changed to cdnjs for better stability) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.3.4/vue.global.min.js"></script>
+
+    <!-- Font Awesome (Icons) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f1f5f9; /* Slate-100 */
+        }
+        /* Custom Scrollbar for horizontal comparison */
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scrollbar-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .form-group label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #475569;
+            margin-bottom: 0.25rem;
+        }
+        .form-input {
+            width: 100%;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+            border: 1px solid #cbd5e1;
+            background-color: #fff;
+            transition: all 0.2s;
+        }
+        .form-input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+        .checkbox-label {
+            display: inline-flex;
+            align-items: center;
+            font-size: 0.875rem;
+            color: #475569;
+            cursor: pointer;
+        }
+        .checkbox-input {
+            margin-right: 0.5rem;
+            width: 1rem;
+            height: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="min-h-screen flex flex-col">
+    
+    <!-- Navigation -->
+    <nav class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <i class="fa-solid fa-house-chimney text-blue-600 text-xl mr-2"></i>
+                    <span class="font-bold text-xl text-gray-800 tracking-wide">買屋評估表</span>
+                </div>
+                <div class="flex items-center space-x-2 sm:space-x-4">
+                    <button @click="currentView = 'list'" 
+                        :class="['px-3 py-2 rounded-md text-sm font-medium transition-colors', currentView === 'list' ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:text-gray-900']">
+                        <i class="fa-solid fa-list mr-1"></i> 列表
+                    </button>
+                    <button @click="currentView = 'compare'" 
+                        :class="['px-3 py-2 rounded-md text-sm font-medium transition-colors', currentView === 'compare' ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:text-gray-900']">
+                        <i class="fa-solid fa-scale-balanced mr-1"></i> 比較 <span v-if="compareList.length > 0" class="ml-1 bg-blue-600 text-white text-xs px-1.5 py-0.5 rounded-full">{{ compareList.length }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- VIEW: LIST (Dashboard) -->
+        <div v-if="currentView === 'list'" class="space-y-6">
+            
+            <!-- Header & Actions -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-900">我的看房清單</h1>
+                    <p class="text-sm text-gray-500 mt-1">目前共有 {{ properties.length }} 筆物件資料</p>
+                </div>
+                <button @click="openForm()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg shadow-sm flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-plus mr-2"></i> 新增物件
+                </button>
+            </div>
+
+            <!-- Empty State -->
+            <div v-if="properties.length === 0" class="text-center py-20 bg-white rounded-xl shadow-sm border border-gray-100">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-100 text-blue-600 mb-4">
+                    <i class="fa-solid fa-house-medical text-2xl"></i>
+                </div>
+                <h3 class="text-lg font-medium text-gray-900">還沒有記錄</h3>
+                <p class="text-gray-500 mt-2 max-w-sm mx-auto">點擊「新增物件」開始記錄您的第一次看房體驗，系統會自動為您計算單價並保存資料。</p>
+            </div>
+
+            <!-- Property Grid -->
+            <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div v-for="prop in sortedProperties" :key="prop.id" class="bg-white rounded-xl shadow-sm border border-gray-200 hover:shadow-md transition-shadow flex flex-col">
+                    <!-- Card Header -->
+                    <div class="p-5 border-b border-gray-100">
+                        <div class="flex justify-between items-start mb-2">
+                            <span :class="getTypeBadgeClass(prop.type)" class="text-xs px-2 py-1 rounded-full font-medium">
+                                {{ prop.type }}
+                            </span>
+                            <div class="flex space-x-2">
+                                <button @click="toggleCompare(prop.id)" :class="isInCompare(prop.id) ? 'text-blue-600' : 'text-gray-300 hover:text-blue-500'" title="加入比較">
+                                    <i class="fa-solid fa-scale-balanced text-lg"></i>
+                                </button>
+                                <button @click="toggleFavorite(prop.id)" :class="prop.isFavorite ? 'text-red-500' : 'text-gray-300 hover:text-red-400'" title="加入最愛">
+                                    <i class="fa-solid fa-heart text-lg"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <h3 class="text-lg font-bold text-gray-900 truncate" :title="prop.name">{{ prop.name || '未命名物件' }}</h3>
+                        <p class="text-sm text-gray-500 truncate"><i class="fa-solid fa-location-dot mr-1"></i> {{ prop.address || '未填寫地址' }}</p>
+                    </div>
+                    
+                    <!-- Key Metrics -->
+                    <div class="p-5 flex-grow">
+                        <div class="grid grid-cols-2 gap-4 mb-4">
+                            <div>
+                                <p class="text-xs text-gray-500">總價 <span v-if="!prop.parkingIncluded" class="text-[10px] bg-gray-100 px-1 rounded ml-1">不含車</span></p>
+                                <p class="text-xl font-bold text-blue-600">{{ formatNumber(prop.totalPrice) }} <span class="text-xs text-gray-500 font-normal">萬</span></p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-gray-500">單價 (扣車試算)</p>
+                                <p class="text-lg font-semibold text-gray-800">{{ calculateUnitPrice(prop) }} <span class="text-xs text-gray-500 font-normal">萬/坪</span></p>
+                            </div>
+                        </div>
+                        
+                        <div class="flex items-center justify-between text-sm text-gray-600 bg-gray-50 p-3 rounded-lg">
+                            <span><i class="fa-solid fa-ruler-combined mr-1"></i> {{ prop.totalArea }} 坪</span>
+                            <span><i class="fa-solid fa-door-open mr-1"></i> {{ prop.layout || '-' }}</span>
+                            <span><i class="fa-solid fa-building mr-1"></i> {{ prop.age }} 年</span>
+                        </div>
+
+                        <!-- Score Bar -->
+                        <div class="mt-4">
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-gray-500">綜合評分</span>
+                                <span class="font-bold text-blue-600">{{ prop.score }} / 100</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div class="bg-blue-600 h-2 rounded-full" :style="{ width: prop.score + '%' }"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="p-4 border-t border-gray-100 flex justify-end space-x-3 bg-gray-50 rounded-b-xl">
+                        <button @click="openForm(prop)" class="text-gray-600 hover:text-blue-600 text-sm font-medium">
+                            <i class="fa-solid fa-pen-to-square mr-1"></i> 編輯
+                        </button>
+                        <button @click="confirmDelete(prop.id)" class="text-gray-600 hover:text-red-600 text-sm font-medium">
+                            <i class="fa-solid fa-trash-can mr-1"></i> 刪除
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW: COMPARE -->
+        <div v-if="currentView === 'compare'" class="h-full flex flex-col">
+            <div class="mb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-900">物件比較</h2>
+                    <p class="text-sm text-gray-500">已選擇 {{ compareList.length }} 筆物件進行比對</p>
+                </div>
+                <div class="mt-2 sm:mt-0 flex space-x-2">
+                    <button @click="clearCompare" class="text-sm text-red-600 hover:bg-red-50 px-3 py-1.5 rounded border border-transparent">
+                        清空比較
+                    </button>
+                    <button @click="currentView = 'list'" class="text-sm bg-white border border-gray-300 text-gray-700 px-3 py-1.5 rounded hover:bg-gray-50">
+                        返回列表
+                    </button>
+                </div>
+            </div>
+
+            <div v-if="compareList.length === 0" class="flex-grow flex flex-col items-center justify-center text-gray-500 bg-white rounded-xl shadow-sm border border-gray-200 p-10">
+                <i class="fa-solid fa-scale-balanced text-4xl mb-4 text-gray-300"></i>
+                <p>請先在列表頁點擊 <i class="fa-solid fa-scale-balanced mx-1"></i> 加入比較清單</p>
+                <button @click="currentView = 'list'" class="mt-4 text-blue-600 hover:underline">去選擇物件</button>
+            </div>
+
+            <div v-else class="overflow-x-auto pb-4 custom-scrollbar bg-white rounded-xl shadow-sm border border-gray-200">
+                <table class="w-full text-sm text-left border-collapse">
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 bg-gray-50 z-10 p-4 min-w-[120px] font-semibold text-gray-700 border-b border-r border-gray-200 shadow-sm">比較項目</th>
+                            <th v-for="prop in compareProperties" :key="prop.id" class="p-4 min-w-[200px] border-b border-gray-200 bg-gray-50 relative">
+                                <div class="font-bold text-lg text-gray-900 mb-1">{{ prop.name }}</div>
+                                <div class="text-xs text-gray-500 mb-2">{{ prop.address }}</div>
+                                <button @click="toggleCompare(prop.id)" class="absolute top-2 right-2 text-gray-400 hover:text-red-500">
+                                    <i class="fa-solid fa-times"></i>
+                                </button>
+                                <div class="flex justify-between items-center mt-2">
+                                    <span :class="getTypeBadgeClass(prop.type)" class="text-xs px-2 py-0.5 rounded-full">{{ prop.type }}</span>
+                                    <span v-if="prop.isFavorite" class="text-red-500"><i class="fa-solid fa-heart"></i></span>
+                                </div>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        <!-- Price Group -->
+                        <tr class="bg-blue-50/30">
+                            <td class="sticky left-0 bg-blue-50/90 z-10 p-3 font-medium text-blue-800 border-r border-gray-200">價格分析</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-0 border-0"></td> <!-- Spacer -->
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">總價</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900 font-bold" :class="{'bg-green-50': isMin(prop.totalPrice, 'totalPrice')}">
+                                {{ formatNumber(prop.totalPrice) }} 萬
+                                <span v-if="!prop.parkingIncluded" class="text-xs text-gray-500 font-normal">(不含車)</span>
+                                <i v-if="isMin(prop.totalPrice, 'totalPrice')" class="fa-solid fa-crown text-yellow-500 ml-1 text-xs" title="最低總價"></i>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">單價 (扣車試算)</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900" :class="{'bg-green-50': isMinPricePerPing(prop)}">
+                                {{ calculateUnitPrice(prop) }} 萬/坪
+                                <i v-if="isMinPricePerPing(prop)" class="fa-solid fa-crown text-yellow-500 ml-1 text-xs" title="最低單價"></i>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">車位價格</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.parkingPrice ? prop.parkingPrice + ' 萬' : '-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">管理費</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">
+                                <div>{{ formatMgmtFee(prop) }}</div>
+                                <div class="text-xs text-gray-500">{{ calculateMgmtFeeTotal(prop) }}</div>
+                            </td>
+                        </tr>
+
+                        <!-- Basic Spec Group -->
+                        <tr class="bg-blue-50/30">
+                            <td class="sticky left-0 bg-blue-50/90 z-10 p-3 font-medium text-blue-800 border-r border-gray-200">基本規格</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-0 border-0"></td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">權狀坪數</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.totalArea }} 坪</td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">主建+附屬</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900 font-medium">
+                                {{ prop.realArea ? prop.realArea + ' 坪' : '-' }}
+                                <div v-if="prop.realArea && prop.totalArea" class="text-xs text-gray-400">
+                                    (得房率: {{ Math.round((prop.realArea / prop.totalArea) * 100) }}%)
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">格局</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.layout }}</td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">屋齡</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.age }} 年</td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">樓層</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.floor }}F / {{ prop.totalFloor }}F</td>
+                        </tr>
+
+                        <!-- Community Info -->
+                        <tr class="bg-blue-50/30">
+                            <td class="sticky left-0 bg-blue-50/90 z-10 p-3 font-medium text-blue-800 border-r border-gray-200">社區與建商</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-0 border-0"></td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">公設比</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.publicRatio ? prop.publicRatio + '%' : '-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">戶數規劃</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.totalUnits ? prop.totalUnits + ' 戶' : '-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">建商</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900">{{ prop.builder || '-' }}</td>
+                        </tr>
+
+                        <!-- Personal Evaluation -->
+                        <tr class="bg-blue-50/30">
+                            <td class="sticky left-0 bg-blue-50/90 z-10 p-3 font-medium text-blue-800 border-r border-gray-200">個人評估</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-0 border-0"></td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">評分</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-gray-900" :class="{'bg-yellow-50': isMax(prop.score, 'score')}">
+                                <span class="font-bold text-blue-600 text-lg">{{ prop.score }}</span> / 100
+                                <i v-if="isMax(prop.score, 'score')" class="fa-solid fa-star text-yellow-500 ml-1 text-xs"></i>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">優點</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-sm text-green-700 whitespace-pre-line min-w-[200px]">{{ prop.pros || '-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="sticky left-0 bg-white z-10 p-3 font-medium text-gray-600 border-r border-gray-200">缺點</td>
+                            <td v-for="prop in compareProperties" :key="prop.id" class="p-3 text-sm text-red-700 whitespace-pre-line min-w-[200px]">{{ prop.cons || '-' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Modal Form (Add/Edit) -->
+    <div v-if="showModal" class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <!-- Background overlay -->
+            <div @click="closeForm" class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true"></div>
+
+            <!-- Modal panel -->
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-3xl sm:w-full">
+                
+                <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <div class="flex justify-between items-center mb-5 border-b pb-2">
+                        <h3 class="text-lg leading-6 font-bold text-gray-900" id="modal-title">
+                            {{ editingId ? '編輯物件資料' : '新增物件資料' }}
+                        </h3>
+                        <button @click="closeForm" class="text-gray-400 hover:text-gray-500">
+                            <i class="fa-solid fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    
+                    <form @submit.prevent="saveProperty" class="space-y-6">
+                        
+                        <!-- Section 1: Basic Info -->
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="text-blue-700 font-semibold mb-3 flex items-center"><i class="fa-solid fa-circle-info mr-2"></i>基本資料</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div class="form-group col-span-1 md:col-span-2">
+                                    <label>物件名稱 (社區/案名)</label>
+                                    <input v-model="form.name" required class="form-input" placeholder="例如：信義之星 A棟 8F">
+                                </div>
+                                <div class="form-group col-span-1 md:col-span-2">
+                                    <label>地址</label>
+                                    <input v-model="form.address" class="form-input" placeholder="街道/路段">
+                                </div>
+                                <div class="form-group">
+                                    <label>房屋型態</label>
+                                    <select v-model="form.type" class="form-input">
+                                        <option value="中古屋">中古屋</option>
+                                        <option value="新成屋">新成屋</option>
+                                        <option value="預售屋">預售屋</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>屋齡 (年)</label>
+                                    <input type="number" step="0.1" v-model="form.age" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label>格局</label>
+                                    <input v-model="form.layout" class="form-input" placeholder="例如：3房2廳2衛">
+                                </div>
+                                <div class="form-group grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label>所在樓層</label>
+                                        <input type="number" v-model="form.floor" class="form-input">
+                                    </div>
+                                    <div>
+                                        <label>總樓高</label>
+                                        <input type="number" v-model="form.totalFloor" class="form-input">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section 2: Price & Area -->
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="text-blue-700 font-semibold mb-3 flex items-center"><i class="fa-solid fa-sack-dollar mr-2"></i>價格與坪數</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div class="form-group">
+                                    <label>開價總價 (萬)</label>
+                                    <input type="number" v-model="form.totalPrice" class="form-input font-bold text-blue-900">
+                                    <div class="mt-2">
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" v-model="form.parkingIncluded" class="checkbox-input">
+                                            總價已包含車位價格
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>權狀坪數 (坪)</label>
+                                    <input type="number" step="0.01" v-model="form.totalArea" class="form-input">
+                                </div>
+                                <div class="form-group bg-blue-100 p-2 rounded border border-blue-200 flex flex-col justify-center">
+                                    <label class="text-blue-800">試算單價 (萬/坪)</label>
+                                    <div class="text-xl font-bold text-blue-700 text-center">{{ computedUnitPrice }}</div>
+                                    <div class="text-xs text-blue-600 text-center mt-1" v-if="form.parkingPrice > 0">
+                                        {{ form.parkingIncluded ? '(已扣除車位價格)' : '(僅計算建物價格)' }}
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>車位價格 (萬)</label>
+                                    <input type="number" v-model="form.parkingPrice" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label>車位坪數 (坪)</label>
+                                    <input type="number" step="0.01" v-model="form.parkingArea" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label>管理費單價 (元/坪)</label>
+                                    <input type="number" v-model="form.managementFeePerPing" class="form-input">
+                                    <div class="text-xs text-gray-500 mt-1">
+                                        每月約: <span class="font-bold text-gray-700">{{ Math.round((form.managementFeePerPing || 0) * (form.totalArea || 0)) }}</span> 元
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>主建+附屬坪數 (實坪)</label>
+                                    <input type="number" step="0.01" v-model="form.realArea" class="form-input" placeholder="扣除公設車位">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section 3: Community Details -->
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="text-blue-700 font-semibold mb-3 flex items-center"><i class="fa-solid fa-building mr-2"></i>社區詳細</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div class="form-group">
+                                    <label>公設比 (%)</label>
+                                    <input type="number" step="0.1" v-model="form.publicRatio" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label>總戶數</label>
+                                    <input type="number" v-model="form.totalUnits" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label>建商</label>
+                                    <input v-model="form.builder" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label>土地分區</label>
+                                    <input v-model="form.zoning" class="form-input" placeholder="住二、商三...">
+                                </div>
+                                <div class="form-group">
+                                    <label>電梯規劃</label>
+                                    <input v-model="form.liftInfo" class="form-input" placeholder="一層幾戶幾梯">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section 4: Personal Review -->
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="text-blue-700 font-semibold mb-3 flex items-center"><i class="fa-solid fa-star-half-stroke mr-2"></i>個人筆記與評分</h4>
+                            <div class="grid grid-cols-1 gap-4">
+                                <div class="form-group">
+                                    <label class="flex justify-between">
+                                        個人總評分 (0-100)
+                                        <span class="font-bold text-blue-600">{{ form.score }} 分</span>
+                                    </label>
+                                    <input type="range" min="0" max="100" v-model="form.score" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div class="form-group">
+                                        <label>優點 (Pros)</label>
+                                        <textarea v-model="form.pros" rows="3" class="form-input border-green-200 focus:border-green-500" placeholder="採光好、格局方正..."></textarea>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>缺點 (Cons)</label>
+                                        <textarea v-model="form.cons" rows="3" class="form-input border-red-200 focus:border-red-500" placeholder="臨高架橋、暗廳..."></textarea>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>備註</label>
+                                    <textarea v-model="form.notes" rows="2" class="form-input"></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end pt-4">
+                            <button type="button" @click="closeForm" class="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none mr-3">
+                                取消
+                            </button>
+                            <button type="submit" class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                                {{ editingId ? '更新資料' : '儲存物件' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted, watch } = Vue;
+
+    createApp({
+        setup() {
+            // State
+            const properties = ref([]);
+            const currentView = ref('list'); // 'list' or 'compare'
+            const showModal = ref(false);
+            const editingId = ref(null);
+            const compareList = ref([]); // Array of IDs
+
+            // Default Form Data
+            const defaultForm = {
+                name: '',
+                address: '',
+                type: '中古屋',
+                age: 0,
+                layout: '',
+                floor: '',
+                totalFloor: '',
+                totalPrice: 0, // 萬
+                parkingIncluded: true, // New field: Is parking price included in total price?
+                totalArea: 0, // 坪
+                parkingPrice: 0, // 萬
+                parkingArea: 0, // 坪
+                managementFeePerPing: 0, // New field: Price per ping
+                // managementFee: 0, // Deprecated, kept for legacy display if needed
+                realArea: 0,
+                publicRatio: 0,
+                totalUnits: 0,
+                builder: '',
+                zoning: '',
+                liftInfo: '',
+                score: 50,
+                pros: '',
+                cons: '',
+                notes: '',
+                isFavorite: false
+            };
+
+            const form = ref({ ...defaultForm });
+
+            // Lifecycle
+            onMounted(() => {
+                const saved = localStorage.getItem('myHouseProperties');
+                if (saved) {
+                    let parsed = JSON.parse(saved);
+                    // Migration for old data
+                    properties.value = parsed.map(p => ({
+                        ...defaultForm, // Ensure new fields exist
+                        ...p,
+                        // If parkingIncluded was undefined, default to true (legacy behavior)
+                        parkingIncluded: p.parkingIncluded !== undefined ? p.parkingIncluded : true
+                    }));
+                }
+                const savedCompare = localStorage.getItem('myHouseCompare');
+                if (savedCompare) {
+                    compareList.value = JSON.parse(savedCompare);
+                }
+            });
+
+            // Persist Data
+            watch(properties, (newVal) => {
+                localStorage.setItem('myHouseProperties', JSON.stringify(newVal));
+            }, { deep: true });
+
+            watch(compareList, (newVal) => {
+                localStorage.setItem('myHouseCompare', JSON.stringify(newVal));
+            }, { deep: true });
+
+            // Computed
+            const sortedProperties = computed(() => {
+                // Sort favorites first, then by timestamp desc
+                return [...properties.value].sort((a, b) => {
+                    if (a.isFavorite === b.isFavorite) {
+                        return b.timestamp - a.timestamp;
+                    }
+                    return a.isFavorite ? -1 : 1;
+                });
+            });
+
+            const compareProperties = computed(() => {
+                return properties.value.filter(p => compareList.value.includes(p.id));
+            });
+
+            // Logic shared between form and display
+            const calculateUnitPriceLogic = (totalP, totalA, parkP, parkA, parkInc) => {
+                const p = parseFloat(totalP) || 0;
+                const a = parseFloat(totalA) || 0;
+                const pp = parseFloat(parkP) || 0;
+                const pa = parseFloat(parkA) || 0;
+
+                if (a === 0) return 0;
+                
+                // House Area = Total Area - Parking Area
+                const houseArea = a - pa;
+
+                // House Price determination
+                let housePrice = p;
+                if (parkInc) {
+                    // If total price includes parking, subtract parking price to get house price
+                    housePrice = p - pp;
+                }
+                
+                // Safety check
+                if (houseArea <= 0) return 0; // Avoid division by zero or negative area
+                if (housePrice < 0) return 0;
+
+                return (housePrice / houseArea).toFixed(1);
+            }
+
+            const computedUnitPrice = computed(() => {
+                return calculateUnitPriceLogic(
+                    form.value.totalPrice,
+                    form.value.totalArea,
+                    form.value.parkingPrice,
+                    form.value.parkingArea,
+                    form.value.parkingIncluded
+                );
+            });
+
+            // Methods
+            const openForm = (prop = null) => {
+                if (prop) {
+                    editingId.value = prop.id;
+                    form.value = JSON.parse(JSON.stringify(prop)); // Deep copy
+                    // Ensure defaults for editing old records
+                    if (form.value.parkingIncluded === undefined) form.value.parkingIncluded = true;
+                    if (form.value.managementFeePerPing === undefined && prop.managementFee) {
+                        // Attempt to reverse calc if only total exists (rough est)
+                         form.value.managementFeePerPing = 0; 
+                    }
+                } else {
+                    editingId.value = null;
+                    form.value = { ...defaultForm, score: 60 }; // Reset
+                }
+                showModal.value = true;
+            };
+
+            const closeForm = () => {
+                showModal.value = false;
+                form.value = { ...defaultForm };
+            };
+
+            const saveProperty = () => {
+                const newProp = {
+                    ...form.value,
+                    timestamp: editingId.value ? form.value.timestamp : Date.now(),
+                    id: editingId.value || Date.now().toString()
+                };
+
+                if (editingId.value) {
+                    const index = properties.value.findIndex(p => p.id === editingId.value);
+                    if (index !== -1) properties.value[index] = newProp;
+                } else {
+                    properties.value.push(newProp);
+                }
+                closeForm();
+            };
+
+            const confirmDelete = (id) => {
+                if (confirm('確定要刪除這筆物件資料嗎？')) {
+                    properties.value = properties.value.filter(p => p.id !== id);
+                    compareList.value = compareList.value.filter(cid => cid !== id);
+                }
+            };
+
+            const toggleFavorite = (id) => {
+                const prop = properties.value.find(p => p.id === id);
+                if (prop) prop.isFavorite = !prop.isFavorite;
+            };
+
+            const toggleCompare = (id) => {
+                if (compareList.value.includes(id)) {
+                    compareList.value = compareList.value.filter(cid => cid !== id);
+                } else {
+                    if (compareList.value.length >= 4) {
+                        alert('建議最多同時比較 4 筆物件，以免畫面過於擁擠。');
+                        return;
+                    }
+                    compareList.value.push(id);
+                }
+            };
+
+            const isInCompare = (id) => {
+                return compareList.value.includes(id);
+            };
+
+            const clearCompare = () => {
+                compareList.value = [];
+            };
+
+            // Utilities
+            const formatNumber = (num) => {
+                if (!num) return '-';
+                return new Intl.NumberFormat().format(num);
+            };
+
+            const calculateUnitPrice = (prop) => {
+                const result = calculateUnitPriceLogic(
+                    prop.totalPrice,
+                    prop.totalArea,
+                    prop.parkingPrice,
+                    prop.parkingArea,
+                    prop.parkingIncluded !== undefined ? prop.parkingIncluded : true // Default to true for old data
+                );
+                return result == 0 ? '-' : result;
+            };
+
+            // New helper for Mgmt Fee Display
+            const formatMgmtFee = (prop) => {
+                if (prop.managementFeePerPing) {
+                    return prop.managementFeePerPing + ' 元/坪';
+                }
+                // Fallback for old data that only had total
+                if (prop.managementFee) {
+                    return Math.round(prop.managementFee / prop.totalArea) + ' 元/坪 (推算)';
+                }
+                return '-';
+            };
+
+            const calculateMgmtFeeTotal = (prop) => {
+                if (prop.managementFeePerPing && prop.totalArea) {
+                    return '共 ' + Math.round(prop.managementFeePerPing * prop.totalArea) + ' 元/月';
+                }
+                if (prop.managementFee) {
+                    return '共 ' + prop.managementFee + ' 元/月';
+                }
+                return '-';
+            };
+
+            const getTypeBadgeClass = (type) => {
+                switch(type) {
+                    case '預售屋': return 'bg-purple-100 text-purple-800';
+                    case '新成屋': return 'bg-green-100 text-green-800';
+                    default: return 'bg-gray-100 text-gray-800';
+                }
+            };
+
+            // Comparison Highlighting Helpers
+            const getValues = (key) => compareProperties.value.map(p => parseFloat(p[key]) || 0);
+            
+            const isMax = (val, key) => {
+                const values = getValues(key);
+                return parseFloat(val) === Math.max(...values) && parseFloat(val) > 0;
+            };
+
+            const isMin = (val, key) => {
+                const values = getValues(key).filter(v => v > 0);
+                return values.length > 0 && parseFloat(val) === Math.min(...values);
+            };
+
+            const isMinPricePerPing = (prop) => {
+                const currentVal = parseFloat(calculateUnitPrice(prop));
+                if (currentVal === 0) return false;
+                const allVals = compareProperties.value.map(p => parseFloat(calculateUnitPrice(p))).filter(v => v > 0);
+                return allVals.length > 0 && currentVal === Math.min(...allVals);
+            };
+
+            return {
+                currentView,
+                properties,
+                sortedProperties,
+                compareProperties,
+                showModal,
+                form,
+                editingId,
+                compareList,
+                computedUnitPrice,
+                openForm,
+                closeForm,
+                saveProperty,
+                confirmDelete,
+                toggleFavorite,
+                toggleCompare,
+                isInCompare,
+                clearCompare,
+                formatNumber,
+                calculateUnitPrice,
+                formatMgmtFee,
+                calculateMgmtFeeTotal,
+                getTypeBadgeClass,
+                isMax,
+                isMin,
+                isMinPricePerPing
+            };
+        }
+    }).mount('#app');
+</script>
+
+</body>
+</html>
